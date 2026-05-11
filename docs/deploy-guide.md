@@ -83,18 +83,18 @@ Why both are required in this repo:
 
 You need:
 
-- A GitHub organization with **Copilot Business or Copilot Enterprise**
-- Permission to create and install a GitHub App on that organization
+- A GitHub Enterprise with one or more organizations using **Copilot Business or Copilot Enterprise**
+- Permission to create and install a GitHub App at the enterprise level
 - A repository where GitHub Actions can use OIDC (optional CI/CD step later)
 
 ## Step 1: Create a GitHub App
 
-This repo authenticates to GitHub using a **GitHub App JWT** plus a short-lived **installation token**. The Function uses:
+This repo authenticates to GitHub using a **GitHub App JWT** plus a short-lived **installation token**. The GitHub App must be installed at the **enterprise level**, not just on an individual organization, so the enterprise Copilot metrics endpoints can see usage across every organization in the enterprise. The Function uses:
 
 - `GITHUB_APP_CLIENT_ID`
 - `GITHUB_APP_INSTALLATION_ID`
 - `GITHUB_APP_PRIVATE_KEY`
-- `GITHUB_ORG_NAME`
+- `GITHUB_ENTERPRISE_SLUG`
 
 ### 1.1 Create the app in the GitHub UI
 
@@ -105,8 +105,8 @@ This repo authenticates to GitHub using a **GitHub App JWT** plus a short-lived 
    - **GitHub App name**: `apim-copilot-gateway-<env>`
    - **Homepage URL**: your repo URL, for example `https://github.com/<your-org>/<your-repo>`
    - **Webhook**: leave disabled unless you need it for something else; this repo does not use webhooks.
-5. Under **Organization permissions**, grant:
-   - **Organization Copilot metrics** -> **Read-only**
+5. Under **Enterprise permissions**, grant:
+   - **Enterprise Copilot metrics** -> **Read-only**
    - **GitHub Copilot Business** -> **Read-only**
 6. Create the app.
 
@@ -134,24 +134,26 @@ In this repo:
 - `githubAppClientId` in `infra/main.bicepparam` = **GitHub App Client ID**
 - `githubAppInstallationId` in `infra/main.bicepparam` = **GitHub App installation ID**
 
-### 1.4 Install the app on the organization
+### 1.4 Install the app on the enterprise
+
+Install the app from the GitHub Enterprise settings flow: **Settings** -> **Developer settings** -> **GitHub Apps** -> *your app* -> **Install App** -> select the enterprise.
 
 1. On the GitHub App page, click **Install App**.
-2. Select your target organization.
-3. Approve the installation.
+2. Select your target enterprise.
+3. Approve the installation at the enterprise scope.
 
 ### 1.5 Find the installation ID
 
 After installation:
 
 1. Go to **Settings** -> **Developer settings** -> **GitHub Apps** -> your app -> **Install App**.
-2. Click the organization installation.
+2. Click the enterprise installation.
 3. The browser URL contains the numeric installation ID.
 
 Example:
 
 ```text
-https://github.com/organizations/<your-org>/settings/installations/12345678
+https://github.com/enterprises/<your-enterprise>/settings/installations/12345678
 ```
 
 In that example, `12345678` is the installation ID.
@@ -228,7 +230,7 @@ param publisherEmail = 'admin@contoso.com'
 param publisherName = 'Contoso'
 param githubAppClientId = '<REPLACE-WITH-YOUR-GITHUB-APP-CLIENT-ID>'
 param githubAppInstallationId = '<REPLACE-WITH-YOUR-GITHUB-APP-INSTALLATION-ID>'
-param githubOrgName = '<REPLACE-WITH-YOUR-GITHUB-ORG>'
+param githubEnterpriseSlug = '<REPLACE-WITH-YOUR-GITHUB-ENTERPRISE>'
 param githubAppPrivateKey = readEnvironmentVariable('GITHUB_APP_PRIVATE_KEY', '')
 param environmentName = 'dev'
 param apimSku = 'Developer'
@@ -246,7 +248,7 @@ param copilotMonthlyQuota = 300
 | `publisherName` | `main.bicepparam` | Yes | APIM publisher name shown in the APIM service. |
 | `githubAppClientId` | `main.bicepparam` | Yes | GitHub App **Client ID** used by the Function to mint the app JWT. |
 | `githubAppInstallationId` | `main.bicepparam` | Yes | GitHub App installation ID used to request installation tokens. |
-| `githubOrgName` | `main.bicepparam` | Yes | GitHub organization name whose Copilot metrics/billing APIs are queried. |
+| `githubEnterpriseSlug` | `main.bicepparam` | Yes | GitHub Enterprise slug whose Copilot metrics/billing APIs are queried. |
 | `githubAppPrivateKey` | environment variable | Yes | PEM content stored into Key Vault as `github-app-private-key`. |
 | `environmentName` | `main.bicepparam` | Yes | Naming seed for every resource (`apim-<env>-<hash>`, `kv-<env>-<hash>`, `func-<env>-<hash>-credit-monitor`, etc.). |
 | `apimSku` | `main.bicepparam` | Yes | APIM SKU. Default is `Developer`. |
@@ -275,7 +277,7 @@ param publisherEmail = '<your-email@example.com>'
 param publisherName = '<your-team-or-company-name>'
 param githubAppClientId = '<your-github-app-client-id>'
 param githubAppInstallationId = '<your-github-app-installation-id>'
-param githubOrgName = '<your-org>'
+param githubEnterpriseSlug = '<your-enterprise-slug>'
 param githubAppPrivateKey = readEnvironmentVariable('GITHUB_APP_PRIVATE_KEY', '')
 param environmentName = 'dev'
 param apimSku = 'Developer'
@@ -435,7 +437,7 @@ The Function expects these app settings, all wired by `modules/function-app/func
 - `GITHUB_APP_PRIVATE_KEY` (Key Vault reference)
 - `GITHUB_APP_CLIENT_ID`
 - `GITHUB_APP_INSTALLATION_ID`
-- `GITHUB_ORG_NAME`
+- `GITHUB_ENTERPRISE_SLUG`
 - `COPILOT_MONTHLY_QUOTA`
 - `REDIS_HOSTNAME`
 - `REDIS_SSL_PORT`
@@ -898,7 +900,7 @@ Verify app settings:
 az functionapp config appsettings list \
   --resource-group "$RESOURCE_GROUP" \
   --name "$FUNCTION_APP_NAME" \
-  --query "[?name=='REDIS_HOSTNAME' || name=='REDIS_SSL_PORT' || name=='GITHUB_ORG_NAME' || name=='COPILOT_MONTHLY_QUOTA']"
+  --query "[?name=='REDIS_HOSTNAME' || name=='REDIS_SSL_PORT' || name=='GITHUB_ENTERPRISE_SLUG' || name=='COPILOT_MONTHLY_QUOTA']"
 ```
 
 ### Azure OpenAI returns 403
@@ -942,10 +944,10 @@ Check:
 
 - PEM file is valid and complete
 - `githubAppClientId` is the **Client ID**, not the App ID
-- `githubAppInstallationId` is the installation ID of the org install
-- The app is installed on the target org
-- The org permissions are:
-  - `Organization Copilot metrics` = read
+- `githubAppInstallationId` is the installation ID of the enterprise install
+- The app is installed on the target enterprise
+- The enterprise permissions are:
+  - `Enterprise Copilot metrics` = read
   - `GitHub Copilot Business` = read
 
 ### Key Vault reference problems
@@ -973,7 +975,7 @@ Delete the GitHub App if you no longer need it:
 
 1. GitHub -> **Settings** -> **Developer settings** -> **GitHub Apps**
 2. Open the app
-3. Uninstall it from the organization
+3. Uninstall it from the enterprise
 4. Delete the app
 
 ## Appendix: What the repo deploys and configures
@@ -1014,7 +1016,7 @@ From `function/function_app.py`, the timer-triggered Function:
 1. Reads the GitHub App private key from Key Vault via app setting
 2. Mints a GitHub App JWT
 3. Exchanges it for an installation token
-4. Calls GitHub Copilot billing + metrics endpoints
+4. Calls `GET /enterprises/{slug}/copilot/billing` and `GET /enterprises/{slug}/copilot/metrics/reports/enterprise-1-day`
 5. Sums premium request usage for the current billing cycle
 6. Calculates `remaining_credits = monthly_quota - used_premium`
 7. Writes status into Redis

@@ -61,6 +61,7 @@ def generate_github_app_jwt(private_key_pem: str, client_id: str) -> str:
 
 
 def create_installation_access_token(app_jwt: str, installation_id: str) -> str:
+    # Enterprise Copilot metrics access is granted by the GitHub App installation itself.
     response = requests.post(
         f"{GITHUB_API_BASE}/app/installations/{installation_id}/access_tokens",
         headers=_github_headers(app_jwt),
@@ -81,9 +82,9 @@ def get_billing_cycle_days(today: dt.date | None = None) -> list[str]:
     return days
 
 
-def get_copilot_billing(installation_token: str, org_name: str) -> dict[str, Any]:
+def get_copilot_billing(installation_token: str, enterprise_slug: str) -> dict[str, Any]:
     response = requests.get(
-        f"{GITHUB_API_BASE}/orgs/{org_name}/copilot/billing",
+        f"{GITHUB_API_BASE}/enterprises/{enterprise_slug}/copilot/billing",
         headers=_github_headers(installation_token),
         timeout=30,
     )
@@ -109,9 +110,9 @@ def get_seat_count(billing_payload: dict[str, Any]) -> int | None:
     return None
 
 
-def fetch_report_records_for_day(installation_token: str, org_name: str, day: str) -> list[dict[str, Any]]:
+def fetch_report_records_for_day(installation_token: str, enterprise_slug: str, day: str) -> list[dict[str, Any]]:
     response = requests.get(
-        f"{GITHUB_API_BASE}/orgs/{org_name}/copilot/metrics/reports/organization-1-day",
+        f"{GITHUB_API_BASE}/enterprises/{enterprise_slug}/copilot/metrics/reports/enterprise-1-day",
         headers=_github_headers(installation_token),
         params={"day": day},
         timeout=60,
@@ -269,7 +270,7 @@ def copilot_credit_monitor(timer: func.TimerRequest) -> None:
         private_key_pem = _get_required_env("GITHUB_APP_PRIVATE_KEY")
         client_id = _get_required_env("GITHUB_APP_CLIENT_ID")
         installation_id = _get_required_env("GITHUB_APP_INSTALLATION_ID")
-        org_name = _get_required_env("GITHUB_ORG_NAME")
+        enterprise_slug = _get_required_env("GITHUB_ENTERPRISE_SLUG")
         monthly_quota = _get_int_env("COPILOT_MONTHLY_QUOTA")
         alert_threshold = _get_int_env("COPILOT_ALERT_THRESHOLD", 0)
         webhook_url = os.getenv("ALERT_WEBHOOK_URL")
@@ -277,13 +278,13 @@ def copilot_credit_monitor(timer: func.TimerRequest) -> None:
         app_jwt = generate_github_app_jwt(private_key_pem, client_id)
         installation_token = create_installation_access_token(app_jwt, installation_id)
 
-        billing_payload = get_copilot_billing(installation_token, org_name)
+        billing_payload = get_copilot_billing(installation_token, enterprise_slug)
         seat_count = get_seat_count(billing_payload)
-        logging.info("Retrieved Copilot billing for %s; total seats=%s", org_name, seat_count)
+        logging.info("Retrieved Copilot billing for enterprise %s; total seats=%s", enterprise_slug, seat_count)
 
         used_premium = 0
         for day in get_billing_cycle_days():
-            daily_records = fetch_report_records_for_day(installation_token, org_name, day)
+            daily_records = fetch_report_records_for_day(installation_token, enterprise_slug, day)
             day_total = sum_premium_usage(daily_records)
             used_premium += day_total
             logging.info("Premium usage for %s: %s", day, day_total)
@@ -304,7 +305,7 @@ def copilot_credit_monitor(timer: func.TimerRequest) -> None:
                 (
                     f"GitHub Copilot premium credits are {state}. "
                     f"Remaining={remaining_credits}, Used={used_premium}, "
-                    f"Quota={monthly_quota}, Seats={seat_count or 'unknown'}, Org={org_name}."
+                    f"Quota={monthly_quota}, Seats={seat_count or 'unknown'}, Enterprise={enterprise_slug}."
                 ),
             )
 

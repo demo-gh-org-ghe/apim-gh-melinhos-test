@@ -18,6 +18,7 @@ local.settings.json
 # Build
 *.zip
 dist/
+/modules/**/*.json
 
 # OS
 .DS_Store

@@ -22,8 +22,8 @@ param githubAppClientId string
 @description('GitHub App installation ID.')
 param githubAppInstallationId string
 
-@description('GitHub organization name to monitor.')
-param githubOrgName string
+@description('GitHub Enterprise slug to monitor.')
+param githubEnterpriseSlug string
 
 @description('Monthly GitHub Copilot credit quota.')
 param copilotMonthlyQuota int = 300
@@ -139,7 +139,7 @@ module functionAppModule '../modules/function-app/function-app.bicep' = {
     redisSslPort: redisModule.outputs.redisSslPort
     githubAppClientId: githubAppClientId
     githubAppInstallationId: githubAppInstallationId
-    githubOrgName: githubOrgName
+    githubEnterpriseSlug: githubEnterpriseSlug
     copilotMonthlyQuota: copilotMonthlyQuota
     alertWebhookUrl: alertWebhookUrl
     appInsightsConnectionString: monitorModule.outputs.appInsightsConnectionString

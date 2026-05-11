@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "publisherEmail": {
+      "value": "admin@contoso.com"
+    },
+    "publisherName": {
+      "value": "Contoso"
+    },
+    "githubAppClientId": {
+      "value": "<REPLACE-WITH-YOUR-GITHUB-APP-CLIENT-ID>"
+    },
+    "githubAppInstallationId": {
+      "value": "<REPLACE-WITH-YOUR-GITHUB-APP-INSTALLATION-ID>"
+    },
+    "githubEnterpriseSlug": {
+      "value": "<REPLACE-WITH-YOUR-GITHUB-ENTERPRISE>"
+    },
+    "githubAppPrivateKey": {
+      "value": ""
+    },
+    "environmentName": {
+      "value": "dev"
+    },
+    "apimSku": {
+      "value": "Developer"
+    },
+    "modelName": {
+      "value": "gpt-4o"
+    },
+    "modelVersion": {
+      "value": "2024-11-20"
+    },
+    "modelCapacity": {
+      "value": 30
+    },
+    "copilotMonthlyQuota": {
+      "value": 300
+    }
+  }
+}

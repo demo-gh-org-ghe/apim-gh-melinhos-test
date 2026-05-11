@@ -22,8 +22,8 @@ param githubAppClientId string
 @description('GitHub App installation ID.')
 param githubAppInstallationId string
 
-@description('GitHub organization name to monitor.')
-param githubOrgName string
+@description('GitHub Enterprise slug to monitor.')
+param githubEnterpriseSlug string
 
 @description('Monthly GitHub Copilot credit quota.')
 param copilotMonthlyQuota int = 300
@@ -121,8 +121,8 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
           value: githubAppInstallationId
         }
         {
-          name: 'GITHUB_ORG_NAME'
-          value: githubOrgName
+          name: 'GITHUB_ENTERPRISE_SLUG'
+          value: githubEnterpriseSlug
         }
         {
           name: 'COPILOT_MONTHLY_QUOTA'

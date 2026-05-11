@@ -3,14 +3,16 @@
 ## Status: Accepted
 
 ## Context
-Enterprise needs to manage GitHub Copilot premium request consumption and automatically fail over to BYOK models in Azure AI Foundry when credits are exhausted.
+Enterprise teams need to manage GitHub Copilot premium request consumption across every organization in a GitHub Enterprise and automatically fail over to BYOK models in Azure AI Foundry when credits are exhausted.
 
 ## Decision
 Use Azure API Management as a centralized AI Gateway with:
 - Credit-based routing (Copilot → Foundry switchover)
-- Azure Function for credit monitoring via GitHub App JWT auth
+- Azure Function for enterprise-wide credit monitoring via GitHub App JWT auth
 - Redis cache for routing state
 - Managed Identity everywhere (except GitHub API which uses GitHub App JWT)
+
+The credit monitor uses GitHub Enterprise endpoints (`/enterprises/{slug}/copilot/billing` and `/enterprises/{slug}/copilot/metrics/reports/enterprise-1-day`) so the gateway has visibility across **all organizations in the enterprise**, not just a single organization.
 
 ## Architecture Diagram
 ```mermaid
@@ -24,7 +26,7 @@ flowchart LR
     APIM -->|Telemetry| AppInsights[Application Insights / Log Analytics]
 
     Func[Azure Function<br/>Credit Monitor - every 5 min] -->|GitHub App JWT| GitHubApp[GitHub App]
-    GitHubApp -->|Installation token| GitHubAPI[GitHub Copilot Billing + Metrics APIs]
+    GitHubApp -->|Installation token| GitHubAPI[GitHub Enterprise Copilot Billing + Metrics APIs]
     Func -->|Read private key via Managed Identity| KV
     Func -->|Write credit status| Redis
     Func -->|Telemetry + alerts| AppInsights
@@ -39,11 +41,11 @@ flowchart LR
 
 ## Key Design Decisions
 
-1. **Proactive credit monitoring**: GitHub Copilot silently downgrades to the default model when credits run out (no 429). We poll the Copilot Usage Metrics API every 5 minutes and cache the credit status.
+1. **Proactive enterprise credit monitoring**: GitHub Copilot silently downgrades to the default model when credits run out (no 429). We poll the GitHub Enterprise Copilot billing and metrics APIs every 5 minutes and cache the enterprise-wide credit status.
 
 2. **Three-signal approach**: Proactive polling (primary), silent downgrade detection in APIM outbound (secondary), reactive 429 retry (safety net).
 
-3. **GitHub App JWT auth**: Eliminates PAT dependency. Private key stored in Key Vault, accessed via MI. Installation tokens auto-refresh (1hr TTL).
+3. **GitHub App JWT auth**: Eliminates PAT dependency. Private key stored in Key Vault, accessed via MI. Installation tokens auto-refresh (1hr TTL). The app requires `Enterprise Copilot metrics` (read) and `GitHub Copilot Business` (read), and it must be installed on the enterprise.
 
 4. **Managed Identity first**: All Azure service-to-service auth uses MI. Only GitHub API requires non-MI auth (GitHub App JWT).
 
@@ -57,10 +59,10 @@ flowchart LR
 | --- | --- |
 | Developer IDE / client | Sends OpenAI-compatible `/chat/completions` requests to the gateway. |
 | Azure API Management | Central AI gateway, validates subscription key access, applies routing policy, emits LLM token metrics, and adds diagnostic headers. |
-| Copilot backend | Primary backend while premium credits remain available. |
+| Copilot backend | Primary backend while enterprise premium credits remain available. |
 | Azure AI Foundry / Azure OpenAI deployment | BYOK fallback backend when Copilot credits are exhausted or a reactive retry is needed. |
-| Azure Function credit monitor | Polls GitHub billing and metrics APIs every 5 minutes, calculates remaining credits, and updates routing state. |
-| GitHub App | Provides JWT-based app authentication and short-lived installation tokens for GitHub API access. |
+| Azure Function credit monitor | Polls GitHub Enterprise billing and metrics APIs every 5 minutes, calculates remaining credits across all enterprise organizations, and updates routing state. |
+| GitHub App | Provides JWT-based app authentication and short-lived installation tokens for GitHub API access. Installed at enterprise scope with `Enterprise Copilot metrics` (read). |
 | Azure Cache for Redis | Stores `copilot:credits:status`, remaining credits, and the cached GitHub installation token for APIM lookups. |
 | Azure Key Vault | Stores the GitHub App private key and serves secrets over RBAC + Managed Identity. |
 | Managed Identities | Authenticate APIM to Azure OpenAI and Key Vault, and authenticate the Function to Key Vault and Redis. |
@@ -77,3 +79,4 @@ flowchart LR
 - 5-minute credit monitoring lag (acceptable for PoC)
 - APIM Developer SKU limits (1 scale unit, no SLA)
 - GitHub App debug endpoint override is unsupported (risk of breaking)
+- Enterprise-level monitoring provides a single control plane and visibility across all orgs in the GitHub Enterprise

@@ -55,6 +55,8 @@ az deployment group create \
 cd function && func azure functionapp publish <function-app-name>
 ```
 
+For detailed step-by-step instructions, see [docs/deploy-guide.md](docs/deploy-guide.md).
+
 ## Project Structure
 
 ```

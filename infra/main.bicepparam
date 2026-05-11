@@ -2,9 +2,9 @@ using 'main.bicep'
 
 param publisherEmail = 'admin@contoso.com'
 param publisherName = 'Contoso'
-param githubAppClientId = '<REPLACE-WITH-YOUR-GITHUB-APP-CLIENT-ID>'
-param githubAppInstallationId = '<REPLACE-WITH-YOUR-GITHUB-APP-INSTALLATION-ID>'
-param githubEnterpriseSlug = '<REPLACE-WITH-YOUR-GITHUB-ENTERPRISE>'
+param githubAppClientId = 'Iv23liPw4NhbZ7Aw5Z89'
+param githubAppInstallationId = '131436392'
+param githubEnterpriseSlug = 'melinhos'
 param githubAppPrivateKey = readEnvironmentVariable('GITHUB_APP_PRIVATE_KEY', '')
 param environmentName = 'dev'
 param apimSku = 'Developer'

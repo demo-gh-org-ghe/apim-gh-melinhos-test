@@ -1,0 +1,102 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.42.1.51946",
+      "templateHash": "1944971313524834571"
+    }
+  },
+  "parameters": {
+    "apimServiceName": {
+      "type": "string",
+      "metadata": {
+        "description": "Existing API Management service name to add backends to."
+      }
+    },
+    "foundryEndpoint": {
+      "type": "string",
+      "metadata": {
+        "description": "Azure OpenAI endpoint URL (for example, https://aoai-xxx.openai.azure.com)."
+      }
+    },
+    "foundryDeploymentName": {
+      "type": "string",
+      "metadata": {
+        "description": "Azure AI Foundry model deployment name."
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ApiManagement/service/backends",
+      "apiVersion": "2024-06-01-preview",
+      "name": "[format('{0}/{1}', parameters('apimServiceName'), 'copilot-backend')]",
+      "properties": {
+        "url": "https://api.githubcopilot.com",
+        "protocol": "http",
+        "description": "GitHub Copilot Chat API — auth via cached installation token in policy",
+        "tls": {
+          "validateCertificateChain": true,
+          "validateCertificateName": true
+        }
+      }
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/backends",
+      "apiVersion": "2024-06-01-preview",
+      "name": "[format('{0}/{1}', parameters('apimServiceName'), 'foundry-backend')]",
+      "properties": {
+        "url": "[format('{0}/openai', parameters('foundryEndpoint'))]",
+        "protocol": "http",
+        "description": "Azure AI Foundry (Azure OpenAI) — BYOK fallback, MI auth",
+        "credentials": {
+          "header": {},
+          "query": {},
+          "certificate": [],
+          "managedIdentity": {
+            "resource": "https://cognitiveservices.azure.com"
+          }
+        },
+        "circuitBreaker": {
+          "rules": [
+            {
+              "name": "FoundryBreakerRule",
+              "failureCondition": {
+                "count": 3,
+                "interval": "PT1M",
+                "statusCodeRanges": [
+                  {
+                    "min": 429,
+                    "max": 429
+                  },
+                  {
+                    "min": 500,
+                    "max": 599
+                  }
+                ]
+              },
+              "tripDuration": "PT30S",
+              "acceptRetryAfter": true
+            }
+          ]
+        },
+        "tls": {
+          "validateCertificateChain": true,
+          "validateCertificateName": true
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "copilotBackendId": {
+      "type": "string",
+      "value": "copilot-backend"
+    },
+    "foundryBackendId": {
+      "type": "string",
+      "value": "foundry-backend"
+    }
+  }
+}

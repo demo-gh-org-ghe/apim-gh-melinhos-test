@@ -1,0 +1,84 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "languageVersion": "2.0",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.42.1.51946",
+      "templateHash": "529960196266158840"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string"
+    },
+    "resourceSuffix": {
+      "type": "string"
+    },
+    "tags": {
+      "type": "object",
+      "defaultValue": {}
+    },
+    "functionAppPrincipalId": {
+      "type": "string"
+    }
+  },
+  "variables": {
+    "redisName": "[format('redis-{0}', parameters('resourceSuffix'))]",
+    "redisCacheContributorRoleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'e0f68234-74aa-48ed-b826-c38b57376e17')]"
+  },
+  "resources": {
+    "redis": {
+      "type": "Microsoft.Cache/redis",
+      "apiVersion": "2023-08-01",
+      "name": "[variables('redisName')]",
+      "location": "[parameters('location')]",
+      "tags": "[parameters('tags')]",
+      "properties": {
+        "enableNonSslPort": false,
+        "minimumTlsVersion": "1.2",
+        "redisConfiguration": {
+          "aad-enabled": "true"
+        }
+      },
+      "sku": {
+        "name": "Basic",
+        "family": "C",
+        "capacity": 0
+      }
+    },
+    "redisCacheContributorAssignment": {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Cache/redis', variables('redisName'))]",
+      "name": "[guid(resourceId('Microsoft.Cache/redis', variables('redisName')), parameters('functionAppPrincipalId'), variables('redisCacheContributorRoleDefinitionId'))]",
+      "properties": {
+        "roleDefinitionId": "[variables('redisCacheContributorRoleDefinitionId')]",
+        "principalId": "[parameters('functionAppPrincipalId')]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "redis"
+      ]
+    }
+  },
+  "outputs": {
+    "redisHostname": {
+      "type": "string",
+      "value": "[reference('redis').hostName]"
+    },
+    "redisSslPort": {
+      "type": "int",
+      "value": 6380
+    },
+    "redisId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Cache/redis', variables('redisName'))]"
+    },
+    "redisAccessKey": {
+      "type": "securestring",
+      "value": "[listKeys('redis', '2023-08-01').primaryKey]"
+    }
+  }
+}

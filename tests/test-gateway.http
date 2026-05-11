@@ -1,0 +1,50 @@
+### Variables
+@baseUrl = https://apim-dev-XXXXX.azure-api.net/copilot-gateway
+@apiKey = YOUR_APIM_SUBSCRIPTION_KEY
+
+### 1. Chat Completion — should route based on credit status
+POST {{baseUrl}}/chat/completions
+api-key: {{apiKey}}
+Content-Type: application/json
+
+{
+  "model": "gpt-4o",
+  "messages": [
+    {"role": "system", "content": "You are a helpful coding assistant."},
+    {"role": "user", "content": "Write a Python function to calculate fibonacci numbers"}
+  ],
+  "max_tokens": 500,
+  "temperature": 0.7,
+  "stream": false
+}
+
+### 2. Chat Completion with streaming
+POST {{baseUrl}}/chat/completions
+api-key: {{apiKey}}
+Content-Type: application/json
+Accept: text/event-stream
+
+{
+  "model": "gpt-4o",
+  "messages": [
+    {"role": "user", "content": "Explain recursion in one paragraph"}
+  ],
+  "max_tokens": 200,
+  "stream": true
+}
+
+### 3. Verify response headers (check X-Backend-Source, X-Copilot-Credits-Remaining)
+# After making a request, check response headers:
+# - X-Backend-Source: "copilot" or "foundry"
+# - X-Copilot-Credits-Remaining: number of remaining credits
+# - X-Copilot-Credit-Status: present when credits exhausted
+
+### 4. Test with invalid API key (should get 401)
+POST {{baseUrl}}/chat/completions
+api-key: invalid-key
+Content-Type: application/json
+
+{
+  "model": "gpt-4o",
+  "messages": [{"role": "user", "content": "test"}]
+}

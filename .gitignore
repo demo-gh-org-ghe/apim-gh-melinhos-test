@@ -1,0 +1,24 @@
+# Azure
+.azure/
+*.tfstate
+*.tfstate.*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.env
+local.settings.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Build
+*.zip
+dist/
+
+# OS
+.DS_Store
+Thumbs.db

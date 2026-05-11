@@ -1,0 +1,262 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.42.1.51946",
+      "templateHash": "14895269471668594286"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "Azure region for the API Management deployment."
+      }
+    },
+    "resourceSuffix": {
+      "type": "string",
+      "metadata": {
+        "description": "Resource suffix used to build the API Management service name."
+      }
+    },
+    "tags": {
+      "type": "object",
+      "defaultValue": {},
+      "metadata": {
+        "description": "Tags applied to the API Management resources."
+      }
+    },
+    "apimSku": {
+      "type": "string",
+      "defaultValue": "Developer",
+      "metadata": {
+        "description": "SKU for the API Management service."
+      }
+    },
+    "publisherEmail": {
+      "type": "string",
+      "metadata": {
+        "description": "Publisher email address for API Management notifications."
+      }
+    },
+    "publisherName": {
+      "type": "string",
+      "metadata": {
+        "description": "Publisher name displayed in API Management."
+      }
+    },
+    "lawId": {
+      "type": "string",
+      "metadata": {
+        "description": "Log Analytics workspace resource ID used for the Azure Monitor logger."
+      }
+    },
+    "appInsightsId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Application Insights resource ID used for the Application Insights logger."
+      }
+    },
+    "appInsightsInstrumentationKey": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Application Insights instrumentation key used by the Application Insights logger."
+      }
+    },
+    "appInsightsConnectionString": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Application Insights connection string reserved for downstream module composition."
+      }
+    },
+    "keyVaultName": {
+      "type": "string",
+      "metadata": {
+        "description": "Key Vault name used for API Management named value secret references."
+      }
+    },
+    "redisHostname": {
+      "type": "string",
+      "metadata": {
+        "description": "Redis hostname used for the external API Management cache."
+      }
+    },
+    "redisAccessKey": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Redis access key used for the external API Management cache connection string."
+      }
+    },
+    "githubAppClientId": {
+      "type": "string",
+      "metadata": {
+        "description": "GitHub App client ID stored as a named value."
+      }
+    },
+    "githubAppInstallationId": {
+      "type": "string",
+      "metadata": {
+        "description": "GitHub App installation ID stored as a named value."
+      }
+    },
+    "foundryDeploymentName": {
+      "type": "string",
+      "metadata": {
+        "description": "Azure AI Foundry deployment name stored as a named value."
+      }
+    }
+  },
+  "variables": {
+    "apimName": "[format('apim-{0}', parameters('resourceSuffix'))]",
+    "githubAppPrivateKeySecretIdentifier": "[format('https://{0}{1}/secrets/github-app-private-key', parameters('keyVaultName'), environment().suffixes.keyvaultDns)]",
+    "externalCacheConnectionString": "[format('{0}:6380,password={1},ssl=True,abortConnect=False', parameters('redisHostname'), parameters('redisAccessKey'))]",
+    "appInsightsLoggerCredentials": "[union(createObject('instrumentationKey', parameters('appInsightsInstrumentationKey')), if(empty(parameters('appInsightsConnectionString')), createObject(), createObject('connectionString', parameters('appInsightsConnectionString'))))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.ApiManagement/service",
+      "apiVersion": "2024-06-01-preview",
+      "name": "[variables('apimName')]",
+      "location": "[parameters('location')]",
+      "tags": "[parameters('tags')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "sku": {
+        "name": "[parameters('apimSku')]",
+        "capacity": 1
+      },
+      "properties": {
+        "publicNetworkAccess": "Enabled",
+        "publisherEmail": "[parameters('publisherEmail')]",
+        "publisherName": "[parameters('publisherName')]",
+        "virtualNetworkType": "None"
+      }
+    },
+    {
+      "condition": "[not(empty(parameters('lawId')))]",
+      "type": "Microsoft.ApiManagement/service/loggers",
+      "apiVersion": "2024-06-01-preview",
+      "name": "[format('{0}/{1}', variables('apimName'), 'azuremonitor')]",
+      "properties": {
+        "description": "Azure Monitor logger for API Management diagnostics",
+        "isBuffered": false,
+        "loggerType": "azureMonitor",
+        "resourceId": "[parameters('lawId')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service', variables('apimName'))]"
+      ]
+    },
+    {
+      "condition": "[not(empty(parameters('appInsightsId')))]",
+      "type": "Microsoft.ApiManagement/service/loggers",
+      "apiVersion": "2024-06-01-preview",
+      "name": "[format('{0}/{1}', variables('apimName'), 'appinsights-logger')]",
+      "properties": {
+        "credentials": "[variables('appInsightsLoggerCredentials')]",
+        "description": "Application Insights logger for API Management diagnostics",
+        "isBuffered": false,
+        "loggerType": "applicationInsights",
+        "resourceId": "[parameters('appInsightsId')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service', variables('apimName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/namedValues",
+      "apiVersion": "2024-06-01-preview",
+      "name": "[format('{0}/{1}', variables('apimName'), 'github-app-private-key')]",
+      "properties": {
+        "displayName": "github-app-private-key",
+        "keyVault": {
+          "secretIdentifier": "[variables('githubAppPrivateKeySecretIdentifier')]"
+        },
+        "secret": true
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service', variables('apimName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/namedValues",
+      "apiVersion": "2024-06-01-preview",
+      "name": "[format('{0}/{1}', variables('apimName'), 'github-app-client-id')]",
+      "properties": {
+        "displayName": "github-app-client-id",
+        "secret": false,
+        "value": "[parameters('githubAppClientId')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service', variables('apimName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/namedValues",
+      "apiVersion": "2024-06-01-preview",
+      "name": "[format('{0}/{1}', variables('apimName'), 'github-app-installation-id')]",
+      "properties": {
+        "displayName": "github-app-installation-id",
+        "secret": false,
+        "value": "[parameters('githubAppInstallationId')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service', variables('apimName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/namedValues",
+      "apiVersion": "2024-06-01-preview",
+      "name": "[format('{0}/{1}', variables('apimName'), 'foundry-deployment-name')]",
+      "properties": {
+        "displayName": "foundry-deployment-name",
+        "secret": false,
+        "value": "[parameters('foundryDeploymentName')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service', variables('apimName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.ApiManagement/service/caches",
+      "apiVersion": "2024-06-01-preview",
+      "name": "[format('{0}/{1}', variables('apimName'), 'default')]",
+      "properties": {
+        "connectionString": "[variables('externalCacheConnectionString')]",
+        "description": "Redis external cache for credit routing state",
+        "useFromLocation": "default"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.ApiManagement/service', variables('apimName'))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "id": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.ApiManagement/service', variables('apimName'))]"
+    },
+    "name": {
+      "type": "string",
+      "value": "[variables('apimName')]"
+    },
+    "principalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.ApiManagement/service', variables('apimName')), '2024-06-01-preview', 'full').identity.principalId]"
+    },
+    "gatewayUrl": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.ApiManagement/service', variables('apimName')), '2024-06-01-preview').gatewayUrl]"
+    },
+    "loggerId": {
+      "type": "string",
+      "value": "[if(empty(parameters('lawId')), '', resourceId('Microsoft.ApiManagement/service/loggers', variables('apimName'), 'azuremonitor'))]"
+    }
+  }
+}

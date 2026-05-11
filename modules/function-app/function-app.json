@@ -1,0 +1,253 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.42.1.51946",
+      "templateHash": "6498692114600078391"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "metadata": {
+        "description": "Azure region for the Function App deployment."
+      }
+    },
+    "resourceSuffix": {
+      "type": "string",
+      "metadata": {
+        "description": "Resource suffix used to build resource names."
+      }
+    },
+    "tags": {
+      "type": "object",
+      "defaultValue": {},
+      "metadata": {
+        "description": "Tags applied to all resources."
+      }
+    },
+    "keyVaultName": {
+      "type": "string",
+      "metadata": {
+        "description": "Key Vault name used for the GitHub App private key reference."
+      }
+    },
+    "redisHostname": {
+      "type": "string",
+      "metadata": {
+        "description": "Azure Cache for Redis hostname."
+      }
+    },
+    "redisSslPort": {
+      "type": "int",
+      "metadata": {
+        "description": "Azure Cache for Redis SSL port."
+      }
+    },
+    "githubAppClientId": {
+      "type": "string",
+      "metadata": {
+        "description": "GitHub App client ID."
+      }
+    },
+    "githubAppInstallationId": {
+      "type": "string",
+      "metadata": {
+        "description": "GitHub App installation ID."
+      }
+    },
+    "githubOrgName": {
+      "type": "string",
+      "metadata": {
+        "description": "GitHub organization name to monitor."
+      }
+    },
+    "copilotMonthlyQuota": {
+      "type": "int",
+      "defaultValue": 300,
+      "metadata": {
+        "description": "Monthly GitHub Copilot credit quota."
+      }
+    },
+    "alertWebhookUrl": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Optional alert webhook URL."
+      }
+    },
+    "appInsightsConnectionString": {
+      "type": "string",
+      "metadata": {
+        "description": "Application Insights connection string for the Function App."
+      }
+    }
+  },
+  "variables": {
+    "storageBlobDataOwnerRoleDefinitionId": "b7e6dc6d-f1e8-4753-8033-0f276bb0955b",
+    "storageAccountContributorRoleDefinitionId": "17d1049b-9a84-46fb-8f53-869881c3d3ab",
+    "rawStorageAccountName": "[format('st{0}func', replace(parameters('resourceSuffix'), '-', ''))]",
+    "storageAccountName": "[substring(toLower(variables('rawStorageAccountName')), 0, min(length(toLower(variables('rawStorageAccountName'))), 24))]",
+    "appServicePlanName": "[format('asp-{0}-func', parameters('resourceSuffix'))]",
+    "functionAppName": "[format('func-{0}-credit-monitor', parameters('resourceSuffix'))]",
+    "githubAppPrivateKeySecretUri": "[format('https://{0}.vault.azure.net/secrets/github-app-private-key', parameters('keyVaultName'))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2023-05-01",
+      "name": "[variables('storageAccountName')]",
+      "location": "[parameters('location')]",
+      "tags": "[parameters('tags')]",
+      "sku": {
+        "name": "Standard_LRS"
+      },
+      "kind": "StorageV2",
+      "properties": {
+        "accessTier": "Hot",
+        "allowSharedKeyAccess": false,
+        "minimumTlsVersion": "TLS1_2",
+        "supportsHttpsTrafficOnly": true
+      }
+    },
+    {
+      "type": "Microsoft.Web/serverfarms",
+      "apiVersion": "2023-12-01",
+      "name": "[variables('appServicePlanName')]",
+      "location": "[parameters('location')]",
+      "tags": "[parameters('tags')]",
+      "kind": "functionapp",
+      "sku": {
+        "name": "Y1",
+        "tier": "Dynamic"
+      },
+      "properties": {
+        "reserved": true
+      }
+    },
+    {
+      "type": "Microsoft.Web/sites",
+      "apiVersion": "2023-12-01",
+      "name": "[variables('functionAppName')]",
+      "location": "[parameters('location')]",
+      "tags": "[parameters('tags')]",
+      "kind": "functionapp,linux",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', variables('appServicePlanName'))]",
+        "siteConfig": {
+          "linuxFxVersion": "Python|3.11",
+          "minTlsVersion": "1.2",
+          "ftpsState": "Disabled",
+          "appSettings": [
+            {
+              "name": "AzureWebJobsStorage__accountName",
+              "value": "[variables('storageAccountName')]"
+            },
+            {
+              "name": "AzureWebJobsStorage__credential",
+              "value": "managedidentity"
+            },
+            {
+              "name": "FUNCTIONS_EXTENSION_VERSION",
+              "value": "~4"
+            },
+            {
+              "name": "FUNCTIONS_WORKER_RUNTIME",
+              "value": "python"
+            },
+            {
+              "name": "APPLICATIONINSIGHTS_CONNECTION_STRING",
+              "value": "[parameters('appInsightsConnectionString')]"
+            },
+            {
+              "name": "GITHUB_APP_PRIVATE_KEY",
+              "value": "[format('@Microsoft.KeyVault(SecretUri={0})', variables('githubAppPrivateKeySecretUri'))]"
+            },
+            {
+              "name": "GITHUB_APP_CLIENT_ID",
+              "value": "[parameters('githubAppClientId')]"
+            },
+            {
+              "name": "GITHUB_APP_INSTALLATION_ID",
+              "value": "[parameters('githubAppInstallationId')]"
+            },
+            {
+              "name": "GITHUB_ORG_NAME",
+              "value": "[parameters('githubOrgName')]"
+            },
+            {
+              "name": "COPILOT_MONTHLY_QUOTA",
+              "value": "[string(parameters('copilotMonthlyQuota'))]"
+            },
+            {
+              "name": "REDIS_HOSTNAME",
+              "value": "[parameters('redisHostname')]"
+            },
+            {
+              "name": "REDIS_SSL_PORT",
+              "value": "[string(parameters('redisSslPort'))]"
+            },
+            {
+              "name": "ALERT_WEBHOOK_URL",
+              "value": "[parameters('alertWebhookUrl')]"
+            }
+          ]
+        },
+        "httpsOnly": true
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/serverfarms', variables('appServicePlanName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('storageBlobDataOwnerRoleDefinitionId'))]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2023-12-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageBlobDataOwnerRoleDefinitionId'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+      ]
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')), resourceId('Microsoft.Web/sites', variables('functionAppName')), variables('storageAccountContributorRoleDefinitionId'))]",
+      "properties": {
+        "principalId": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2023-12-01', 'full').identity.principalId]",
+        "principalType": "ServicePrincipal",
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageAccountContributorRoleDefinitionId'))]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]",
+        "[resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName'))]"
+      ]
+    }
+  ],
+  "outputs": {
+    "functionAppName": {
+      "type": "string",
+      "value": "[variables('functionAppName')]"
+    },
+    "functionAppPrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Web/sites', variables('functionAppName')), '2023-12-01', 'full').identity.principalId]"
+    },
+    "functionAppId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Web/sites', variables('functionAppName'))]"
+    }
+  }
+}
